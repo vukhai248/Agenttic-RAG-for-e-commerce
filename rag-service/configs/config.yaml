@@ -66,11 +66,16 @@ llm:
 
 embedding:
   available:
-    - "nvidia/llama-nemotron-embed-vl-1b-v2:free"  # Vision-Language, 2048 dims, đang dùng
-  active: "nvidia/llama-nemotron-embed-vl-1b-v2:free"  # Mô hình đang dùng thực tế
+    - "nvidia/nemotron-3.5-embed-1b:free"  # 2048 dims, đang dùng (16/12/2026)
+    - "nvidia/llama-nemotron-embed-vl-1b-v2:free"  # ngừng trên OpenRouter, giữ để tham khảo
+  active: "nvidia/nemotron-3.5-embed-1b:free"  # Mô hình đang dùng thực tế
 
 
 rerank:
   available:
-    - "nvidia/llama-nemotron-rerank-vl-1b-v2:free"  
-  active: "nvidia/llama-nemotron-rerank-vl-1b-v2:free"  
+    - "nvidia/nemotron-3.5-rerank-8b:free"  # đang dùng (16/12/2026)
+    - "nvidia/llama-nemotron-rerank-vl-1b-v2:free"  # ngừng trên OpenRouter
+  active: "nvidia/nemotron-3.5-rerank-8b:free"
+  # 16/12/2026: tắt tạm. Rerank miễn phí mất 4–27 s/lượt và tốn lượt OpenRouter; đồ án tập trung vào
+  # guardrails, nên lấy thẳng top-k gần nhất của Chroma. Bật lại: true.
+  enabled: false

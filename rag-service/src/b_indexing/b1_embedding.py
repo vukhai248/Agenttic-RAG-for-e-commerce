@@ -27,7 +27,7 @@ class EmbeddingService:
         elif config and hasattr(config, 'embedding_model'):
             self.model = config.embedding_model
         else:
-            self.model = "nvidia/llama-nemotron-embed-vl-1b-v2:free"  # Mô hình mặc định an toàn
+            self.model = "nvidia/nemotron-3.5-embed-1b:free"  # Mô hình mặc định an toàn
             
         self.url = "https://openrouter.ai/api/v1/embeddings"
           

@@ -19,7 +19,7 @@ class RerankService:
         elif config and hasattr(config, 'rerank') and hasattr(config.rerank, 'active'):
             self.model = config.rerank.active
         else:
-            self.model = "nvidia/llama-nemotron-rerank-vl-1b-v2:free"
+            self.model = "nvidia/nemotron-3.5-rerank-8b:free"
             
         self.url = "https://openrouter.ai/api/v1/rerank"
         
@@ -32,7 +32,7 @@ class RerankService:
         documents: List[Dict[str, Any]], 
         top_n: int, 
         max_retries: int = 3, 
-        timeout: int = 15
+        timeout: int = 60  # nemotron-3.5-rerank-8b:free cần 4–27 s (16/12/2026)
     ) -> List[Dict[str, Any]]:
         """
         Sắp xếp lại danh sách tài liệu dựa trên độ tương quan với câu truy vấn.

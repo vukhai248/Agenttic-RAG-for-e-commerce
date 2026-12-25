@@ -90,7 +90,13 @@ class AppConfig:
     class Embedding:
         def __init__(self, data):
             self.available = data.get("available", [])
-            self.active = data.get("active", "nvidia/llama-nemotron-embed-vl-1b-v2:free")
+            self.active = data.get("active", "nvidia/nemotron-3.5-embed-1b:free")
+
+    class Rerank:
+        def __init__(self, data):
+            self.available = data.get("available", [])
+            self.active = data.get("active", "nvidia/nemotron-3.5-rerank-8b:free")
+            self.enabled = bool(data.get("enabled", True))  # False: skip the remote rerank call
 
     def __init__(self, raw_yaml):
         self.chunking = self.Chunking(raw_yaml.get("chunking", {}))
@@ -98,6 +104,8 @@ class AppConfig:
         self.generation = self.Generation(raw_yaml.get("generation", {}))
         self.agent = self.Agent(raw_yaml.get("agent", {}))
         self.llm = self.LLM(raw_yaml.get("llm", {}))
+        self.embedding = self.Embedding(raw_yaml.get("embedding", {}))
+        self.rerank = self.Rerank(raw_yaml.get("rerank", {}))
         self.embedding = self.Embedding(raw_yaml.get("embedding", {}))
 
 # Hàm helper đọc file YAML và khởi tạo đối tượng AppConfig

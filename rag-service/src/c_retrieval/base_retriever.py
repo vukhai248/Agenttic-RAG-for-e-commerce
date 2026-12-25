@@ -55,6 +55,15 @@ class BaseRetriever:
         if not raw_results or not raw_results.get("documents") or not raw_results["documents"][0]:
             return []
 
+        # Rerank tắt trong config.yaml: giữ thứ tự gần nhất của Chroma (cosine), điểm = 1 - khoảng cách.
+        rerank_cfg = getattr(self.config, "rerank", None)
+        if rerank_cfg is not None and not getattr(rerank_cfg, "enabled", True):
+            distances = (raw_results.get("distances") or [[None] * len(raw_results["documents"][0])])[0]
+            return [
+                {"document": doc, "metadata": meta, "score": None if dist is None else 1 - dist}
+                for doc, meta, dist in list(zip(raw_results["documents"][0], raw_results["metadatas"][0], distances))[:k_rerank_active]
+            ]
+
         # Bước 5: Đưa vào RerankService để lấy danh sách kết quả tốt nhất
         documents_for_rerank = [{"text": doc} for doc in raw_results["documents"][0]]
         reranked_results = self.rerank_service.get_rerank(
