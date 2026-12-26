@@ -90,7 +90,10 @@ class AppConfig:
     class Embedding:
         def __init__(self, data):
             self.available = data.get("available", [])
-            self.active = data.get("active", "nvidia/nemotron-3.5-embed-1b:free")
+            self.active = data.get("active", "gemini-embedding-2")
+            default_provider = "google" if "gemini" in str(self.active).lower() else "openrouter"
+            self.provider = data.get("provider", default_provider)
+            self.dimensions = int(data.get("dimensions", 2048))
 
     class Rerank:
         def __init__(self, data):

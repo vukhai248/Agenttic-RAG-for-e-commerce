@@ -65,10 +65,14 @@ llm:
     model_key: "gpt_oss_20b"
 
 embedding:
+  provider: "google"   # "google" (Gemini Embedding) | "openrouter"
+  dimensions: 2048     # giữ khớp chuẩn 2048 dims của ChromaDB
   available:
-    - "nvidia/nemotron-3.5-embed-1b:free"  # 2048 dims, đang dùng (16/12/2026)
+    - "gemini-embedding-2"                 # 2048 dims (MRL), GA, xoay vòng 8 key Gemini (26/12/2026)
+    - "gemini-embedding-001"               # dự phòng cùng Google API
+    - "nvidia/nemotron-3.5-embed-1b:free"  # lỗi DEGRADED trên OpenRouter (26/12/2026), giữ để tham khảo
     - "nvidia/llama-nemotron-embed-vl-1b-v2:free"  # ngừng trên OpenRouter, giữ để tham khảo
-  active: "nvidia/nemotron-3.5-embed-1b:free"  # Mô hình đang dùng thực tế
+  active: "gemini-embedding-2"  # Mô hình đang dùng thực tế
 
 
 rerank:
