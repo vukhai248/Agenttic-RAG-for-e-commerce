@@ -30,6 +30,7 @@ import {
   ChevronDown
 } from 'lucide-react';
 import Link from 'next/link';
+import AdminGuardReviewPanel from '@/components/admin-guard-review-panel';
 
 interface Product {
   id: string;
@@ -120,7 +121,7 @@ interface ChatLog {
   created_at: string;
 }
 
-type ActivePanel = 'dashboard' | 'products' | 'orders' | 'users' | 'tickets' | 'chat_logs';
+type ActivePanel = 'dashboard' | 'products' | 'orders' | 'users' | 'tickets' | 'chat_logs' | 'guard_reviews';
 
 export default function AdminPage() {
   const [panel, setPanel] = useState<ActivePanel>('dashboard');
@@ -1717,6 +1718,16 @@ export default function AdminPage() {
             <MessageSquare className="w-4 h-4" />
             <span>Hội thoại ({chatLogs.length})</span>
           </button>
+
+          <button
+            onClick={() => setPanel('guard_reviews')}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all font-medium cursor-pointer ${panel === 'guard_reviews' ? 'bg-primary text-primary-foreground font-bold shadow-md shadow-primary/15' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+              }`}
+            data-testid="admin-nav-guard-reviews"
+          >
+            <Shield className="w-4 h-4" />
+            <span>Kiểm duyệt AI</span>
+          </button>
         </nav>
 
         <div className="pt-4 border-t border-border text-center">
@@ -1737,6 +1748,7 @@ export default function AdminPage() {
           <button onClick={() => setPanel('users')} className={`px-3.5 py-2 rounded-xl whitespace-nowrap ${panel === 'users' ? 'bg-primary text-primary-foreground font-bold' : 'bg-card border border-border text-muted-foreground'}`}>Thành viên</button>
           <button onClick={() => setPanel('tickets')} className={`px-3.5 py-2 rounded-xl whitespace-nowrap ${panel === 'tickets' ? 'bg-primary text-primary-foreground font-bold' : 'bg-card border border-border text-muted-foreground'}`}>Hỗ trợ</button>
           <button onClick={() => setPanel('chat_logs')} className={`px-3.5 py-2 rounded-xl whitespace-nowrap ${panel === 'chat_logs' ? 'bg-primary text-primary-foreground font-bold' : 'bg-card border border-border text-muted-foreground'}`} data-testid="mobile-nav-chat-logs">Hội thoại</button>
+          <button onClick={() => setPanel('guard_reviews')} className={`px-3.5 py-2 rounded-xl whitespace-nowrap ${panel === 'guard_reviews' ? 'bg-primary text-primary-foreground font-bold' : 'bg-card border border-border text-muted-foreground'}`} data-testid="mobile-nav-guard-reviews">Kiểm duyệt AI</button>
         </div>
 
         {/* ========================================== */}
@@ -4811,6 +4823,8 @@ export default function AdminPage() {
             </div>
           </div>
         )}
+
+        {panel === 'guard_reviews' && <AdminGuardReviewPanel />}
 
       </main>
 
