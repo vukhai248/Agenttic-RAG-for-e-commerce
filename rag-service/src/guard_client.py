@@ -154,6 +154,31 @@ def guard_context(segment, ctx):
     return replace(segment, text=text)
 
 
+def guard_context_detail(segment, ctx):
+    """Run station=context and return both the guarded Segment and its verdict metadata."""
+    if _mode() == "off":
+        return segment, {"action": "allow", "decision_id": None, "flags": [],
+                         "source": segment.source, "filename": segment.ref_id}
+    try:
+        d = _check("context", segment.text, {**ctx, "source": segment.source})
+        return replace(segment, text=d["text"]), {
+            "action": d["action"],
+            "decision_id": d.get("decision_id"),
+            "flags": list(d.get("flags") or ()),
+            "source": segment.source,
+            "filename": segment.ref_id,
+        }
+    except Exception:
+        logger.warning("AIG_UNAVAILABLE station=context")
+        return replace(segment, text=UNAVAILABLE_CONTEXT), {
+            "action": "block",
+            "decision_id": None,
+            "flags": ["guard_unavailable"],
+            "source": segment.source,
+            "filename": segment.ref_id,
+        }
+
+
 def guard_output(text, ctx):
     if _mode() == "off":
         return text

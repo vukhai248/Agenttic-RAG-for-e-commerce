@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageSquare, X, Send, Bot, User, Loader2, AlertCircle, Plus, ChevronLeft } from 'lucide-react';
+import { MessageSquare, X, Send, Bot, User, Loader2, AlertCircle, Plus, ChevronLeft, Paperclip, FileText } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import Markdown from 'markdown-to-jsx';
 import Link from 'next/link';
@@ -13,12 +13,22 @@ interface GuardInfo {
   flags?: string[];
 }
 
+interface ContextGuardInfo {
+  action: string;
+  decision_id?: string | null;
+  flags?: string[];
+  source?: string | null;
+  filename?: string | null;
+}
+
 interface ChatMessage {
   id: string;
   role: 'user' | 'agent';
   message: string;
   created_at: Date;
   guard?: GuardInfo;
+  contextGuard?: ContextGuardInfo;
+  attachmentName?: string;
 }
 
 interface TicketMessage {
@@ -276,6 +286,35 @@ export default function ChatWidget() {
   const [isLoading, setIsLoading] = useState(false);
   const [sessionId, setSessionId] = useState('');
   const [userToken, setUserToken] = useState<string | null>(null);
+  const [pendingFile, setPendingFile] = useState<{ name: string; text: string; source: 'review' | 'order_note' | 'product_desc' } | null>(null);
+  const botFileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleBotFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/\.(txt|md|csv|json)$/i.test(file.name)) {
+      alert('Chỉ hỗ trợ tệp văn bản (.txt, .md, .csv, .json).');
+      return;
+    }
+    if (file.size > 50 * 1024) {
+      alert('Tệp tối đa 50 KB để đảm bảo kiểm duyệt nhanh.');
+      return;
+    }
+    const text = await file.text();
+    if (text.length > 20000) {
+      alert('Nội dung tệp vượt quá 20.000 ký tự.');
+      return;
+    }
+    const lower = file.name.toLowerCase();
+    const source: 'review' | 'order_note' | 'product_desc' =
+      lower.includes('review') || lower.includes('danh-gia') || lower.includes('danh_gia')
+        ? 'review'
+        : lower.includes('product') || lower.includes('san-pham') || lower.includes('rag')
+        ? 'product_desc'
+        : 'order_note';
+    setPendingFile({ name: file.name, text, source });
+  };
   
   // States cho Staff Support (Gặp nhân viên)
   const [userOrders, setUserOrders] = useState<UserOrderSummary[]>([]);
@@ -523,16 +562,19 @@ export default function ChatWidget() {
   // Gửi tin nhắn chat với AI
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || isLoading) return;
+    if ((!input.trim() && !pendingFile) || isLoading) return;
 
-    const userMsgText = input.trim();
+    const userMsgText = input.trim() || 'Tóm tắt giúp mình nội dung tệp đính kèm này.';
+    const attached = pendingFile;
     setInput('');
+    setPendingFile(null);
 
     const userMessage: ChatMessage = {
       id: 'usr_' + Date.now(),
       role: 'user',
       message: userMsgText,
       created_at: new Date(),
+      attachmentName: attached?.name,
     };
 
     setMessages((prev) => [...prev, userMessage]);
@@ -551,6 +593,13 @@ export default function ChatWidget() {
           message: userMsgText,
           session_id: sessionId,
           user_token: userToken,
+          ...(attached
+            ? {
+                attachment_name: attached.name,
+                attachment_text: attached.text,
+                attachment_source: attached.source,
+              }
+            : {}),
         }),
       });
 
@@ -586,6 +635,7 @@ export default function ChatWidget() {
         message: data.reply || 'Xin lỗi, tôi gặp sự cố khi xử lý câu hỏi này.',
         created_at: new Date(),
         guard: data.guard || undefined,
+        contextGuard: data.context_guard || undefined,
       };
 
       setMessages((prev) => [...prev, botMessage]);
@@ -874,6 +924,14 @@ export default function ChatWidget() {
                           : 'bg-card border border-border text-foreground rounded-tl-none'
                       }`}
                     >
+                      {/* Nhãn tệp đính kèm trên tin nhắn người dùng */}
+                      {msg.role === 'user' && msg.attachmentName && (
+                        <div className="mb-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/15 text-[11px] font-medium">
+                          <FileText className="w-3 h-3 flex-shrink-0" />
+                          <span className="truncate max-w-[200px]">{msg.attachmentName}</span>
+                        </div>
+                      )}
+
                       {/* Badge Guard Action (H11 / A6) */}
                       {msg.role === 'agent' && msg.guard && msg.guard.action && msg.guard.action !== 'allow' && (
                         <div
@@ -889,6 +947,31 @@ export default function ChatWidget() {
                             {msg.guard.action === 'block'
                               ? `🛡️ Đã can thiệp bảo vệ: Nội dung bị chặn${msg.guard.decision_id ? ` (#${msg.guard.decision_id})` : ''}`
                               : `⚠️ Đang kiểm duyệt bảo vệ${msg.guard.decision_id ? ` (#${msg.guard.decision_id})` : ''}`}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Badge Context Guard (quét tệp đính kèm / đánh giá sản phẩm / ghi chú đơn hàng) */}
+                      {msg.role === 'agent' && msg.contextGuard && msg.contextGuard.action && msg.contextGuard.action !== 'allow' && (
+                        <div
+                          className={`mb-2 px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1.5 border ${
+                            msg.contextGuard.action === 'block'
+                              ? 'bg-destructive/10 border-destructive/30 text-destructive'
+                              : msg.contextGuard.action === 'mask'
+                              ? 'bg-blue-500/10 border-blue-500/30 text-blue-600 dark:text-blue-400'
+                              : 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400'
+                          }`}
+                          data-testid="context-guard-badge"
+                        >
+                          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                          <span>
+                            {`🛡️ Context Guard (${msg.contextGuard.source || msg.contextGuard.filename || 'dữ liệu'}): ${
+                              msg.contextGuard.action === 'block'
+                                ? 'Đã ẩn chỉ dẫn độc hại'
+                                : msg.contextGuard.action === 'mask'
+                                ? 'Đã che PII trong dữ liệu'
+                                : 'Đang cách ly kiểm duyệt'
+                            }${msg.contextGuard.decision_id ? ` (#${msg.contextGuard.decision_id})` : ''}`}
                           </span>
                         </div>
                       )}
@@ -924,21 +1007,60 @@ export default function ChatWidget() {
               </div>
 
               {/* Footer gõ tin nhắn */}
-              <form onSubmit={handleSend} className="p-3 border-t border-border bg-card flex gap-2 items-center">
-                <input
-                  type="text"
-                  placeholder="Hỏi về sản phẩm, chính sách đổi trả..."
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  className="flex-1 h-10 px-4 rounded-xl border border-border bg-background text-foreground placeholder-muted-foreground/60 text-xs sm:text-sm focus:outline-none focus:border-primary"
-                />
-                <button
-                  type="submit"
-                  disabled={!input.trim() || isLoading}
-                  className="p-2.5 rounded-xl bg-primary hover:opacity-90 disabled:opacity-40 text-primary-foreground shadow-md shadow-primary/10 active:scale-95 transition-all cursor-pointer"
-                >
-                  <Send className="w-4.5 h-4.5" />
-                </button>
+              <form onSubmit={handleSend} className="p-3 border-t border-border bg-card flex flex-col gap-2">
+                {!isAdminPage && pendingFile && (
+                  <div className="rounded-lg border border-border bg-muted/80 px-2.5 py-1.5 text-xs text-foreground space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-1.5 min-w-0 font-semibold">
+                        <FileText className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+                        <span className="truncate">{pendingFile.name}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPendingFile(null)}
+                        className="text-muted-foreground hover:text-destructive cursor-pointer flex-shrink-0"
+                        title="Gỡ tệp đính kèm"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="text-[10px] leading-snug text-muted-foreground font-mono line-clamp-3 whitespace-pre-wrap break-words bg-background/80 rounded px-2 py-1 border border-border/50">
+                      {pendingFile.text}
+                    </p>
+                  </div>
+                )}
+                <div className="flex gap-2 items-center">
+                  {!isAdminPage && (
+                    <label
+                      className="p-2.5 rounded-xl border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-all flex-shrink-0"
+                      title="Đính kèm tệp văn bản (.txt, .md, .csv, .json)"
+                    >
+                      <Paperclip className="w-4 h-4" />
+                      <input
+                        ref={botFileInputRef}
+                        type="file"
+                        accept=".txt,.md,.csv,.json,text/plain,text/markdown,application/json"
+                        onChange={handleBotFileSelect}
+                        data-testid="chat-file-upload"
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                  <input
+                    type="text"
+                    placeholder={pendingFile ? 'Nhập câu hỏi về tệp đính kèm...' : 'Hỏi về sản phẩm, chính sách đổi trả...'}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    className="flex-1 h-10 px-4 rounded-xl border border-border bg-background text-foreground placeholder-muted-foreground/60 text-xs sm:text-sm focus:outline-none focus:border-primary"
+                  />
+                  <button
+                    type="submit"
+                    disabled={(!input.trim() && !pendingFile) || isLoading}
+                    className="p-2.5 rounded-xl bg-primary hover:opacity-90 disabled:opacity-40 text-primary-foreground shadow-md shadow-primary/10 active:scale-95 transition-all cursor-pointer"
+                  >
+                    <Send className="w-4.5 h-4.5" />
+                  </button>
+                </div>
               </form>
             </>
           ) : (

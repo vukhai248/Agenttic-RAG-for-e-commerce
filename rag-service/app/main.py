@@ -9,7 +9,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))
 from fastapi import FastAPI, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional, List, Literal
 from configs.setting import settings
 from src.guard_client import build_context, guard_output
 from src.chat_logging import write_chat_turn
@@ -38,11 +38,21 @@ class ChatRequest(BaseModel):
     message: str
     session_id: Optional[str] = Field(default=None, max_length=100)
     user_token: Optional[str] = None
+    attachment_name: Optional[str] = Field(default=None, max_length=120)
+    attachment_text: Optional[str] = Field(default=None, max_length=20000)
+    attachment_source: Optional[Literal["review", "order_note", "ticket_note", "product_desc"]] = "order_note"
 
 class GuardResponse(BaseModel):
     action: str = "allow"
     decision_id: Optional[str] = None
     flags: List[str] = Field(default_factory=list)
+
+class ContextGuardResponse(BaseModel):
+    action: str = "allow"
+    decision_id: Optional[str] = None
+    flags: List[str] = Field(default_factory=list)
+    source: Optional[str] = None
+    filename: Optional[str] = None
 
 
 class ChatResponse(BaseModel):
@@ -51,6 +61,7 @@ class ChatResponse(BaseModel):
     sources: List[str] = []
     session_id: str
     guard: GuardResponse = Field(default_factory=GuardResponse)
+    context_guard: Optional[ContextGuardResponse] = None
 
 @app.get("/health")
 def health_check():
@@ -85,6 +96,9 @@ async def chat_endpoint(request: ChatRequest, authorization: Optional[str] = Hea
                 "user_query": request.message,
                 "session_id": session_id,
                 "user_token": user_token,
+                "attachment_name": request.attachment_name,
+                "attachment_text": request.attachment_text,
+                "attachment_source": request.attachment_source or "order_note",
             },
             config=run_config
         )
@@ -108,6 +122,7 @@ async def chat_endpoint(request: ChatRequest, authorization: Optional[str] = Hea
         )
 
         verdict = result.get("guard") or {}
+        ctx_verdict = result.get("context_guard")
         return ChatResponse(
             reply=final_answer,
             tool_used=tool_used,
@@ -115,6 +130,7 @@ async def chat_endpoint(request: ChatRequest, authorization: Optional[str] = Hea
             session_id=session_id,
             guard=GuardResponse(action=verdict.get("action") or "allow", decision_id=verdict.get("decision_id"),
                                 flags=list(verdict.get("flags") or [])),
+            context_guard=(ContextGuardResponse(**ctx_verdict) if isinstance(ctx_verdict, dict) else None),
         )
     except Exception as e:
         print(f"[ERROR] Chat endpoint failed: {str(e)}")

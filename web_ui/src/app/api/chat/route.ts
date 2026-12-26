@@ -4,9 +4,9 @@ import { formatBackend4xxError, formatBackend503Error } from './proxy-response';
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { message, session_id, user_token } = body;
+    const { message, session_id, user_token, attachment_name, attachment_text, attachment_source } = body;
 
-    if (!message) {
+    if (!message && !attachment_text) {
       return NextResponse.json(
         { error: 'Tin nhắn không được để trống' },
         { status: 400 }
@@ -31,9 +31,10 @@ export async function POST(request: Request) {
           ...(user_token ? { 'Authorization': `Bearer ${user_token}` } : {})
         },
         body: JSON.stringify({
-          message,
+          message: message || 'Tóm tắt giúp mình nội dung tệp đính kèm này.',
           session_id,
           user_token,
+          ...(attachment_text ? { attachment_name, attachment_text, attachment_source } : {}),
         }),
         // Timeout dài để đủ thời gian cho Workflow 1 gọi LLM + tools (có thể 15-40s)
         signal: AbortSignal.timeout(120000)

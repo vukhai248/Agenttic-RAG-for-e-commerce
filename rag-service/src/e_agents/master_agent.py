@@ -7,7 +7,7 @@ from configs.GetConfig import config
 from src.LLMService import LLMService
 from src.f_prompts import FULL_MASTER_PROMPT
 from src.d_tools.tool_result import ToolResult
-from src.guard_client import build_context, guard_context, guard_log, guard_output, guard_restore_args
+from src.guard_client import build_context, guard_context, guard_context_detail, guard_log, guard_output, guard_restore_args
 
 
 class MasterAgent:
@@ -52,6 +52,9 @@ class MasterAgent:
         total_output_tokens = 0
         # Lưu lịch sử tool calls (args + output) để master_node inject vào lượt sau
         tool_context = []
+        best_context_guard = None
+        ctx_guard_ids = []
+        _sev = {"allow": 0, "mask": 1, "review": 2, "block": 3}
 
         max_turns = config.agent.max_turns
         for turn in range(max_turns):
@@ -174,8 +177,16 @@ class MasterAgent:
                         # func_args stays masked for tool_context / history.
                         result = real_function(**guard_restore_args(func_args, guard_ctx))
                         if isinstance(result, ToolResult):
-                            result.untrusted = [guard_context(segment, {**guard_ctx, "tool": func_name})
-                                                for segment in result.untrusted]
+                            guarded_segments = []
+                            for segment in result.untrusted:
+                                g_seg, g_info = guard_context_detail(segment, {**guard_ctx, "tool": func_name})
+                                guarded_segments.append(g_seg)
+                                if g_info.get("decision_id"):
+                                    ctx_guard_ids.append(g_info["decision_id"])
+                                if (best_context_guard is None
+                                        or _sev.get(g_info.get("action"), 0) > _sev.get(best_context_guard.get("action"), 0)):
+                                    best_context_guard = g_info
+                            result.untrusted = guarded_segments
 
                         # Lưu lại args + output vào tool_context để truyền sang lượt sau
                         tool_context.append({
@@ -220,6 +231,8 @@ class MasterAgent:
                     "content": text_content if text_content else None,
                     "history_content": history_text if history_text else None,
                     "output_decision_id": getattr(text_content, "decision_id", None),
+                    "context_guard": best_context_guard,
+                    "context_decision_ids": ctx_guard_ids,
                     "loop_exhausted": False,
                     "tool_context": tool_context,
                     "latency": total_elapsed,
